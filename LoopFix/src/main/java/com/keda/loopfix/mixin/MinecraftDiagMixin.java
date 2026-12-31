@@ -14,7 +14,7 @@ public class MinecraftDiagMixin {
 
     @Inject(method = "tick()V", at = @At("HEAD"))
     private void loopfix$diagTick(CallbackInfo ci) {
-        Diag.pollReconfigure();
+        Diag.pollTasks(this);
         diag$ticks++;
         if (diag$ticks % 20 != 1) return;
         Object mc = this;
@@ -51,12 +51,17 @@ public class MinecraftDiagMixin {
         Object overlay = Diag.call(gui, "overlay");
         Object level = Diag.field(mc, "level");
         Object surface = Diag.field(mc, "windowSurface");
+        Object gameRenderer = Diag.field(mc, "gameRenderer");
+        Object mainRT = Diag.call(gameRenderer, "mainRenderTarget");
         Diag.log("renderFrame=" + diag$renderFrames
                 + " mcFps=" + Diag.field(mc, "fps")
                 + " mcFrames=" + Diag.field(mc, "frames")
                 + " level=" + (level != null)
                 + " screen=" + Diag.cls(screen)
                 + " overlay=" + Diag.cls(overlay)
+                + " mainRT=" + Diag.cls(mainRT)
+                + " rtW=" + Diag.field(mainRT, "width")
+                + " rtH=" + Diag.field(mainRT, "height")
                 + " needsReconfig=" + Diag.field(mc, "windowSurfaceNeedsReconfiguring")
                 + " surfaceInvalid=" + Diag.field(mc, "surfaceIsInvalid")
                 + " " + Diag.describeSurface(surface)

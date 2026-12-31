@@ -16,7 +16,10 @@ public final class Diag {
     public static int vkConfigures;
 
     private static long reconfigureDue;
-    private static Object reconfigureMc;
+    private static long shot1Due;
+    private static long shot2Due;
+    private static Object pendingMc;
+    private static int detailedRemaining;
 
     static {
         try {
@@ -68,6 +71,12 @@ public final class Diag {
 
     public static String cls(Object o) {
         return o == null ? "null" : o.getClass().getName();
+    }
+
+    public static boolean takeDetailed() {
+        if (detailedRemaining <= 0) return false;
+        detailedRemaining--;
+        return true;
     }
 
     public static String describeSurface(Object s) {
@@ -142,19 +151,31 @@ public final class Diag {
 
     public static void requestReconfigure(Object mc) {
         if (reconfigureDue != 0L) return;
-        reconfigureDue = System.currentTimeMillis() + 1500L;
-        reconfigureMc = mc;
-        log("EXPERIMENT reconfigure scheduled in 1500ms");
+        long now = System.currentTimeMillis();
+        reconfigureDue = now + 1500L;
+        shot1Due = now + 4000L;
+        shot2Due = now + 9000L;
+        pendingMc = mc;
+        detailedRemaining = 60;
+        log("EXPERIMENT reconfigure scheduled in 1500ms; screenshots in 4000ms/9000ms; detailFrames=60");
     }
 
-    public static void pollReconfigure() {
-        if (reconfigureDue == 0L) return;
-        if (System.currentTimeMillis() < reconfigureDue) return;
-        long due = reconfigureDue;
-        reconfigureDue = 0L;
-        Object mc = reconfigureMc;
-        reconfigureMc = null;
-        log("EXPERIMENT reconfigure now (" + (System.currentTimeMillis() - (due - 1500L)) + "ms after close): " + reconfigureSurface(mc));
+    public static void pollTasks(Object mc) {
+        long now = System.currentTimeMillis();
+        if (mc == null) mc = pendingMc;
+        if (reconfigureDue != 0L && now >= reconfigureDue) {
+            reconfigureDue = 0L;
+            log("EXPERIMENT reconfigure now: " + reconfigureSurface(mc));
+        }
+        if (shot1Due != 0L && now >= shot1Due) {
+            shot1Due = 0L;
+            capture(mc, "shot1");
+        }
+        if (shot2Due != 0L && now >= shot2Due) {
+            shot2Due = 0L;
+            capture(mc, "shot2");
+            pendingMc = null;
+        }
     }
 
     public static String reconfigureSurface(Object mc) {
@@ -175,6 +196,18 @@ public final class Diag {
             return "noConfig opt=" + opt;
         } catch (Throwable t) {
             return "err=" + t;
+        }
+    }
+
+    public static void capture(Object mc, String tag) {
+        try {
+            Class<?> mcClass = Class.forName("net.minecraft.client.Minecraft");
+            Class<?> shotClass = Class.forName("net.minecraft.client.Screenshot");
+            Method grab = shotClass.getMethod("grab", mcClass, boolean.class);
+            log("SCREENSHOT request " + tag);
+            grab.invoke(null, mc, false);
+        } catch (Throwable t) {
+            log("SCREENSHOT request " + tag + " failed: " + t);
         }
     }
 }

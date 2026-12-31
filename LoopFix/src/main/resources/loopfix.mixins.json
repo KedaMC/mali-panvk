@@ -9,6 +9,7 @@
     "LevelLoadTrackerDiagMixin",
     "GuiDiagMixin",
     "SurfaceDiagMixin",
-    "VulkanSurfaceDiagMixin"
+    "VulkanSurfaceDiagMixin",
+    "PresentModeDiagMixin"
   ]
 }

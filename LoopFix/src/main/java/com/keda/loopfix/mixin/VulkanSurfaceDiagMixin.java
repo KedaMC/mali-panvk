@@ -33,7 +33,14 @@ public class VulkanSurfaceDiagMixin {
     @Inject(method = "acquireNextTexture()V", at = @At("RETURN"))
     private void loopfix$vkAcquireRet(CallbackInfo ci) {
         Diag.vkAcquires++;
-        if (Diag.vkAcquires <= 5 || Diag.vkAcquires % 200 == 0) {
+        if (Diag.takeDetailed()) {
+            Diag.log("vk.acquireDetail frame#" + Diag.vkAcquires
+                    + " imageIndex=" + Diag.field(this, "currentImageIndex")
+                    + " acqSemIdx=" + Diag.field(this, "currentAcquireSemaphore")
+                    + " " + loopfix$images(this)
+                    + " outOfDate=" + Diag.field(this, "swapchainOutOfDate")
+                    + " suboptimal=" + Diag.field(this, "swapchainSuboptimal"));
+        } else if (Diag.vkAcquires <= 5 || Diag.vkAcquires % 200 == 0) {
             Diag.log("vk.acquire#" + Diag.vkAcquires
                     + " imageIndex=" + Diag.field(this, "currentImageIndex")
                     + " acqSemIdx=" + Diag.field(this, "currentAcquireSemaphore")
