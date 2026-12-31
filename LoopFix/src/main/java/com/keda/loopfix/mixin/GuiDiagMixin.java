@@ -12,20 +12,28 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class GuiDiagMixin {
     private static int diag$screenCalls;
     private static int diag$overlayCalls;
+    private static String diag$lastScreen = "<none>";
+    private static String diag$lastOverlay = "<none>";
 
     @Inject(method = "setScreen(Lnet/minecraft/client/gui/screens/Screen;)V", at = @At("HEAD"))
     private void loopfix$diagScreen(Screen screen, CallbackInfo ci) {
         diag$screenCalls++;
-        if (diag$screenCalls <= 20) {
-            Diag.log("Gui.setScreen#" + diag$screenCalls + " -> " + Diag.cls(screen));
+        String cls = Diag.cls(screen);
+        boolean changed = !cls.equals(diag$lastScreen);
+        diag$lastScreen = cls;
+        if (changed || diag$screenCalls <= 40) {
+            Diag.log("Gui.setScreen#" + diag$screenCalls + " -> " + cls + (changed ? " (changed)" : ""));
         }
     }
 
     @Inject(method = "setOverlay(Lnet/minecraft/client/gui/screens/Overlay;)V", at = @At("HEAD"))
     private void loopfix$diagOverlay(Overlay overlay, CallbackInfo ci) {
         diag$overlayCalls++;
-        if (diag$overlayCalls <= 20) {
-            Diag.log("Gui.setOverlay#" + diag$overlayCalls + " -> " + Diag.cls(overlay));
+        String cls = Diag.cls(overlay);
+        boolean changed = !cls.equals(diag$lastOverlay);
+        diag$lastOverlay = cls;
+        if (changed || diag$overlayCalls <= 40) {
+            Diag.log("Gui.setOverlay#" + diag$overlayCalls + " -> " + cls + (changed ? " (changed)" : ""));
         }
     }
 }

@@ -7,6 +7,17 @@ public final class Diag {
     private static Object logger;
     private static Method info;
 
+    public static int surfaceAcquires;
+    public static int surfacePresents;
+    public static int surfaceConfigures;
+    public static int surfaceBlits;
+    public static int vkAcquires;
+    public static int vkPresents;
+    public static int vkConfigures;
+
+    private static long reconfigureDue;
+    private static Object reconfigureMc;
+
     static {
         try {
             Class<?> lf = Class.forName("org.slf4j.LoggerFactory");
@@ -57,6 +68,17 @@ public final class Diag {
 
     public static String cls(Object o) {
         return o == null ? "null" : o.getClass().getName();
+    }
+
+    public static String describeSurface(Object s) {
+        if (s == null) return "surface=null";
+        StringBuilder sb = new StringBuilder();
+        sb.append("surface=").append(cls(s));
+        sb.append(" backend=").append(cls(field(s, "backend")));
+        sb.append(" acquired=").append(call(s, "isAcquired"));
+        sb.append(" suboptimal=").append(call(s, "isSuboptimal"));
+        sb.append(" config=").append(call(s, "currentConfiguration"));
+        return sb.toString();
     }
 
     public static String describeTracker(Object t) {
@@ -116,5 +138,43 @@ public final class Diag {
             }
         }
         return sb.toString();
+    }
+
+    public static void requestReconfigure(Object mc) {
+        if (reconfigureDue != 0L) return;
+        reconfigureDue = System.currentTimeMillis() + 1500L;
+        reconfigureMc = mc;
+        log("EXPERIMENT reconfigure scheduled in 1500ms");
+    }
+
+    public static void pollReconfigure() {
+        if (reconfigureDue == 0L) return;
+        if (System.currentTimeMillis() < reconfigureDue) return;
+        long due = reconfigureDue;
+        reconfigureDue = 0L;
+        Object mc = reconfigureMc;
+        reconfigureMc = null;
+        log("EXPERIMENT reconfigure now (" + (System.currentTimeMillis() - (due - 1500L)) + "ms after close): " + reconfigureSurface(mc));
+    }
+
+    public static String reconfigureSurface(Object mc) {
+        try {
+            Object s = field(mc, "windowSurface");
+            if (s == null) return "noSurface";
+            Object opt = call(s, "currentConfiguration");
+            if (opt instanceof java.util.Optional && ((java.util.Optional<?>) opt).isPresent()) {
+                Object cfg = ((java.util.Optional<?>) opt).get();
+                for (Method m : s.getClass().getMethods()) {
+                    if (m.getName().equals("configure") && m.getParameterCount() == 1) {
+                        m.invoke(s, cfg);
+                        return "reconfigured=" + cfg;
+                    }
+                }
+                return "noConfigureMethod";
+            }
+            return "noConfig opt=" + opt;
+        } catch (Throwable t) {
+            return "err=" + t;
+        }
     }
 }

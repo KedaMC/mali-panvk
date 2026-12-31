@@ -57,5 +57,9 @@ public class LevelLoadingScreenDiagMixin {
     @Inject(method = "onClose()V", at = @At("HEAD"))
     private void loopfix$diagClose(CallbackInfo ci) {
         Diag.log("loadingScreen.onClose() called at screenTick=" + diag$ticks);
+        Object mc = Diag.field(this, "minecraft");
+        if (mc != null && Diag.field(mc, "level") != null) {
+            Diag.requestReconfigure(mc);
+        }
     }
 }

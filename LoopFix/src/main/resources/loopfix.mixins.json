@@ -7,6 +7,8 @@
     "ClientPacketListenerDiagMixin",
     "LevelLoadingScreenDiagMixin",
     "LevelLoadTrackerDiagMixin",
-    "GuiDiagMixin"
+    "GuiDiagMixin",
+    "SurfaceDiagMixin",
+    "VulkanSurfaceDiagMixin"
   ]
 }
