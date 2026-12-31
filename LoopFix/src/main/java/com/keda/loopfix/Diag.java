@@ -85,4 +85,36 @@ public final class Diag {
         sb.append(" isLevelReady=").append(isReady);
         return sb.toString();
     }
+
+    public static String forceLoadingReady(Object tracker, Object screen) {
+        Object st = field(tracker, "clientState");
+        String name = st == null ? "null" : st.getClass().getSimpleName();
+        StringBuilder sb = new StringBuilder();
+        sb.append("from=").append(name);
+        if ("WaitingForServer".equals(name)) {
+            call(tracker, "loadingPacketsReceived");
+            st = field(tracker, "clientState");
+            name = st == null ? "null" : st.getClass().getSimpleName();
+            sb.append("->loadingPacketsReceived->").append(name);
+        }
+        if ("WaitingForPlayerChunk".equals(name)) {
+            Object psr = field(st, "playerSectionReady");
+            if (psr instanceof java.util.concurrent.atomic.AtomicBoolean) {
+                ((java.util.concurrent.atomic.AtomicBoolean) psr).set(true);
+                sb.append("->playerSectionReady=true");
+                call(tracker, "tickClientLoad");
+                Object st2 = field(tracker, "clientState");
+                sb.append("->state=").append(st2 == null ? "null" : st2.getClass().getSimpleName());
+            }
+        }
+        if (call(tracker, "isLevelReady") != Boolean.TRUE) {
+            call(tracker, "tickClientLoad");
+            Object st3 = field(tracker, "clientState");
+            String n3 = st3 == null ? "null" : st3.getClass().getSimpleName();
+            if ("ClientLevelReady".equals(n3) && call(tracker, "isLevelReady") != Boolean.TRUE) {
+                call(tracker, "isLevelReady");
+            }
+        }
+        return sb.toString();
+    }
 }
