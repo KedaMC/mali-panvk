@@ -150,14 +150,14 @@ public final class Diag {
     }
 
     public static void requestReconfigure(Object mc) {
-        if (reconfigureDue != 0L) return;
+        if (reconfigureDue != 0L || shot2Due != 0L) return;
         long now = System.currentTimeMillis();
-        reconfigureDue = now + 1500L;
+        reconfigureDue = 0L;
         shot1Due = now + 4000L;
         shot2Due = now + 9000L;
         pendingMc = mc;
-        detailedRemaining = 60;
-        log("EXPERIMENT reconfigure scheduled in 1500ms; screenshots in 4000ms/9000ms; detailFrames=60");
+        detailedRemaining = 30;
+        log("EXPERIMENT reconfigure DISABLED; screenshots in 4000ms/9000ms; detailFrames=30");
     }
 
     public static void pollTasks(Object mc) {
