@@ -16,10 +16,19 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          LLVM_MAJOR=$(llvm-config --version | cut -d. -f1)
+          # llvm-config is not installed yet, so pick the LLVM major from apt metadata.
+          # clang, libclc and the SPIR-V LLVM translator must all share one major version.
+          LLVM_MAJOR=$(apt-cache search '^libllvmspirvlib-[0-9]+-dev$' \
+            | sed -E 's/.*libllvmspirvlib-([0-9]+)-dev.*/\1/' | sort -n | tail -n 1)
+          echo "LLVM_MAJOR=$LLVM_MAJOR"
+          test -n "$LLVM_MAJOR"
           sudo apt-get install -y --no-install-recommends \
             meson ninja-build pkg-config python3-pip glslang-tools \
-            clang llvm-dev libclang-dev libclc-dev "libllvmspirvlib-${LLVM_MAJOR}-dev"
+            "clang-${LLVM_MAJOR}" "llvm-${LLVM_MAJOR}-dev" \
+            "libclang-${LLVM_MAJOR}-dev" "libclc-${LLVM_MAJOR}-dev" \
+            "libllvmspirvlib-${LLVM_MAJOR}-dev"
+          sudo ln -sf "/usr/bin/llvm-config-${LLVM_MAJOR}" /usr/local/bin/llvm-config
+          echo "/usr/lib/llvm-${LLVM_MAJOR}/bin" >> "$GITHUB_PATH"
           python3 -m pip install --break-system-packages mako packaging pyyaml
 
       - name: Set up Java and Android SDK
