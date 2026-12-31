@@ -50,8 +50,8 @@ panvk_per_arch(get_physical_device_extensions)(
       .KHR_shader_atomic_int64 = PAN_ARCH >= 9,
       .KHR_bind_memory2 = true,
       .KHR_buffer_device_address = true,
-      .KHR_calibrated_timestamps =
-         device->kmod.dev->props.gpu_can_query_timestamp,
+      /* Test branch: disable calibrated timestamps (MC 26.x RenderPearl frame-timing check). */
+      .KHR_calibrated_timestamps = false,
       .KHR_compute_shader_derivatives = PAN_ARCH >= 9,
       .KHR_cooperative_matrix = PAN_ARCH >= 11,
       .KHR_copy_commands2 = true,
@@ -151,8 +151,7 @@ panvk_per_arch(get_physical_device_extensions)(
       .EXT_attachment_feedback_loop_layout = true,
       .EXT_border_color_swizzle = true,
       .EXT_buffer_device_address = true,
-      .EXT_calibrated_timestamps =
-         device->kmod.dev->props.gpu_can_query_timestamp,
+      .EXT_calibrated_timestamps = false,
       .EXT_conditional_rendering = PAN_ARCH >= 10,
       .EXT_color_write_enable = true,
       .EXT_conservative_rasterization = PAN_ARCH >= 11,
