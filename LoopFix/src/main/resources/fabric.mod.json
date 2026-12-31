@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "loopfix",
+  "version": "1.0.0",
+  "name": "LoopFix",
+  "description": "Fixes the stuck LoadingOverlay fade on Minecraft 26.x + PanVk Vulkan on Android.",
+  "authors": ["Keda"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "main": ["com.keda.loopfix.LoopFix"]
+  },
+  "mixins": ["loopfix.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": ">=26.2"
+  }
+}

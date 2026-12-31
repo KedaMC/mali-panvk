@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.keda.loopfix",
+  "minVersion": "0.15",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["LoopFixMixin"]
+}
