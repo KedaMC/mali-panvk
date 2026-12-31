@@ -1,0 +1,49 @@
+name: Build PanVK Android driver (test)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "test/*"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          LLVM_MAJOR=$(llvm-config --version | cut -d. -f1)
+          sudo apt-get install -y --no-install-recommends \
+            meson ninja-build pkg-config python3-pip glslang-tools \
+            clang llvm-dev libclang-dev libclc-dev "libllvmspirvlib-${LLVM_MAJOR}-dev"
+          python3 -m pip install --break-system-packages mako packaging pyyaml
+
+      - name: Set up Java and Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build libvulkan_panfrost.so
+        run: ./build.sh "$ANDROID_NDK_HOME"
+
+      - name: Upload driver artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: panvk-no-calibrated-timestamps
+          path: |
+            dist/*.zip
+            build-android/libvulkan_panfrost.so
+          if-no-files-found: error
+          retention-days: 14
