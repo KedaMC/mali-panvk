@@ -18,6 +18,11 @@ public final class Diag {
     private static long reconfigureDue;
     private static long shot1Due;
     private static long shot2Due;
+    private static long clearDue;
+    private static boolean clearActive;
+    private static boolean afterClose;
+    private static int clearCalls;
+    private static int clearErrors;
     private static Object pendingMc;
     private static int detailedRemaining;
 
@@ -150,14 +155,51 @@ public final class Diag {
     }
 
     public static void requestReconfigure(Object mc) {
-        if (reconfigureDue != 0L || shot2Due != 0L) return;
+        if (afterClose) return;
         long now = System.currentTimeMillis();
         reconfigureDue = 0L;
         shot1Due = now + 4000L;
         shot2Due = now + 9000L;
+        clearDue = now + 7000L;
+        afterClose = true;
         pendingMc = mc;
         detailedRemaining = 30;
-        log("EXPERIMENT reconfigure DISABLED; screenshots in 4000ms/9000ms; detailFrames=30");
+        log("DIAG afterClose: mod end_of_frame post effect test; screenshots 4000ms/9000ms; magenta clear from 7000ms");
+    }
+
+    public static boolean isAfterClose() {
+        return afterClose;
+    }
+
+    public static boolean clearActive() {
+        return clearActive;
+    }
+
+    public static void magentaClear(Object gameRenderer) {
+        if (gameRenderer == null) return;
+        try {
+            Object mainRT = call(gameRenderer, "mainRenderTarget");
+            if (mainRT == null) return;
+            Class<?> rs = Class.forName("com.mojang.blaze3d.systems.RenderSystem");
+            Object device = rs.getMethod("getDevice").invoke(null);
+            Class<?> gpuDevice = Class.forName("com.mojang.renderpearl.api.device.GpuDevice");
+            Object enc = gpuDevice.getMethod("createCommandEncoder").invoke(device);
+            Class<?> cmdEnc = Class.forName("com.mojang.renderpearl.api.commands.CommandEncoder");
+            Class<?> gpuTex = Class.forName("com.mojang.renderpearl.api.textures.GpuTexture");
+            Class<?> vector4fc = Class.forName("org.joml.Vector4fc");
+            Object color = mainRT.getClass().getMethod("getColorTexture").invoke(mainRT);
+            Object depth = mainRT.getClass().getMethod("getDepthTexture").invoke(mainRT);
+            Object magenta = Class.forName("org.joml.Vector4f")
+                    .getConstructor(float.class, float.class, float.class, float.class)
+                    .newInstance(1.0f, 0.0f, 1.0f, 1.0f);
+            cmdEnc.getMethod("clearColorAndDepthTextures", gpuTex, vector4fc, gpuTex, double.class)
+                    .invoke(enc, color, magenta, depth, 1.0d);
+            clearCalls++;
+            if (clearCalls == 1) log("EXPERIMENT magenta clear ACTIVE call#1 ok");
+        } catch (Throwable t) {
+            clearErrors++;
+            if (clearErrors <= 3) log("magenta clear failed: " + t);
+        }
     }
 
     public static void pollTasks(Object mc) {
@@ -166,6 +208,11 @@ public final class Diag {
         if (reconfigureDue != 0L && now >= reconfigureDue) {
             reconfigureDue = 0L;
             log("EXPERIMENT reconfigure now: " + reconfigureSurface(mc));
+        }
+        if (clearDue != 0L && now >= clearDue) {
+            clearDue = 0L;
+            clearActive = true;
+            log("EXPERIMENT magenta clear scheduled ACTIVE now");
         }
         if (shot1Due != 0L && now >= shot1Due) {
             shot1Due = 0L;

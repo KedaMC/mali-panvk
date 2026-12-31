@@ -10,6 +10,7 @@
     "GuiDiagMixin",
     "SurfaceDiagMixin",
     "VulkanSurfaceDiagMixin",
-    "PresentModeDiagMixin"
+    "PresentModeDiagMixin",
+    "GameRendererDiagMixin"
   ]
 }
