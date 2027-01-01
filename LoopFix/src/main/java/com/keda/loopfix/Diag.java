@@ -47,6 +47,17 @@ public final class Diag {
     private static long sampleRpDue;
     private static long modeOffDue;
     private static long sampleOffDue;
+    // phase 3: fresh test RT + blit source substitution
+    private static long testOnDue;
+    private static long testSampleDue;
+    private static long testOffDue;
+    private static int testBlitMode;
+    private static int testClearCalls;
+    private static int blitReplaceCalls;
+    private static int testErrors;
+    private static Object testRT;
+    private static Object testColor;
+    private static Object testDepth;
     private static boolean afterClose;
     private static int clearMode;
     private static int clearImageCalls;
@@ -188,19 +199,26 @@ public final class Diag {
         if (afterClose) return;
         long now = System.currentTimeMillis();
         reconfigureDue = 0L;
-        shot1Due = now + 5000L;
+        modeImgDue = 0L;
+        modeRpDue = 0L;
+        sampleImgDue = 0L;
+        sampleRpDue = 0L;
+        samplePreDue = now + 2000L;
+        testOnDue = now + 2500L;
+        testSampleDue = now + 4200L;
+        shot1Due = now + 4800L;
+        testOffDue = now + 6000L;
+        sampleImgDue = now + 7400L;
         shot2Due = now + 8000L;
-        samplePreDue = now + 3000L;
-        modeImgDue = now + 4000L;
-        sampleImgDue = now + 6000L;
-        modeRpDue = now + 7000L;
-        sampleRpDue = now + 9000L;
-        modeOffDue = now + 10000L;
-        sampleOffDue = now + 12000L;
+        modeOffDue = now + 9000L;
+        sampleOffDue = now + 10000L;
+        testBlitMode = 0;
+        testClearCalls = 0;
+        blitReplaceCalls = 0;
         afterClose = true;
         pendingMc = mc;
         detailedRemaining = 30;
-        log("DIAG phase2 afterClose: readback samples 3s/6s/9s/12s; clearImage 4-7s; clearRenderPass 7-10s; PNG 5s/8s");
+        log("DIAG phase3 afterClose: sample main 2s; blit-source testRT (alternating magenta/green) 2.5-6s; clear mainRT magenta 6-9s; samples 4.2/7.4/10s; PNG 4.8/8s");
     }
 
     public static boolean isAfterClose() {
@@ -255,42 +273,71 @@ public final class Diag {
                 + " guiR=" + guiRenderHead + "/" + guiRenderTail
                 + " guiDraw=" + guiDrawHead + " calls=" + guiDrawCalls + " ranges=" + guiExecRanges
                 + " clearMode=" + clearMode + " imgCalls=" + clearImageCalls + " rpCalls=" + clearRpCalls + " clearErr=" + clearErrors
+                + " testBlit=" + testBlitMode + " testClear=" + testClearCalls + " blitRep=" + blitReplaceCalls
                 + " passes=[" + lastPasses + "]"
                 + " lastSample=" + lastSample;
     }
 
     // ---- clear probes ----
 
+    private static Object getEncoder() throws Exception {
+        Object device = Class.forName("com.mojang.blaze3d.systems.RenderSystem")
+                .getMethod("getDevice").invoke(null);
+        return Class.forName("com.mojang.renderpearl.api.device.GpuDevice")
+                .getMethod("createCommandEncoder").invoke(device);
+    }
+
+    private static Object vec4(float r, float g, float b, float a) throws Exception {
+        return Class.forName("org.joml.Vector4f")
+                .getConstructor(float.class, float.class, float.class, float.class)
+                .newInstance(r, g, b, a);
+    }
+
+    private static void clearRT(Object enc, Object rt, Object color, double depth) throws Exception {
+        Class<?> cmdEnc = Class.forName("com.mojang.renderpearl.api.commands.CommandEncoder");
+        Class<?> gpuTex = Class.forName("com.mojang.renderpearl.api.textures.GpuTexture");
+        Class<?> vector4fc = Class.forName("org.joml.Vector4fc");
+        Object colorTex = rt.getClass().getMethod("getColorTexture").invoke(rt);
+        Object depthTex = rt.getClass().getMethod("getDepthTexture").invoke(rt);
+        cmdEnc.getMethod("clearColorAndDepthTextures", gpuTex, vector4fc, gpuTex, double.class)
+                .invoke(enc, colorTex, color, depthTex, depth);
+    }
+
     public static void applyClear(Object gameRenderer) {
         int mode = clearMode;
-        if (mode == 0 || gameRenderer == null) return;
+        boolean test = testBlitMode == 1 && testRT != null;
+        if ((mode == 0 && !test) || gameRenderer == null) return;
         try {
             Object mainRT = call(gameRenderer, "mainRenderTarget");
             if (mainRT == null) return;
-            Class<?> rs = Class.forName("com.mojang.blaze3d.systems.RenderSystem");
-            Object device = rs.getMethod("getDevice").invoke(null);
-            Class<?> gpuDevice = Class.forName("com.mojang.renderpearl.api.device.GpuDevice");
-            Object enc = gpuDevice.getMethod("createCommandEncoder").invoke(device);
-            Object magenta = Class.forName("org.joml.Vector4f")
-                    .getConstructor(float.class, float.class, float.class, float.class)
-                    .newInstance(1.0f, 0.0f, 1.0f, 1.0f);
+            Object enc = getEncoder();
+            if (test) {
+                try {
+                    boolean first = (testClearCalls / 15) % 2 == 0;
+                    Object c = first ? vec4(1.0f, 0.0f, 1.0f, 1.0f) : vec4(0.0f, 1.0f, 0.0f, 1.0f);
+                    clearRT(enc, testRT, c, 0.0d);
+                    testClearCalls++;
+                    if (testClearCalls == 1 || testClearCalls % 30 == 0) {
+                        log("TEST_CLEAR#" + testClearCalls + " color=" + (first ? "magenta" : "green")
+                                + " testRT@" + Integer.toHexString(System.identityHashCode(testRT)));
+                    }
+                } catch (Throwable t) {
+                    if (testErrors++ < 3) log("TEST_CLEAR failed: " + t);
+                }
+            }
+            if (mode == 0) return;
+            Object magenta = vec4(1.0f, 0.0f, 1.0f, 1.0f);
             if (mode == 1) {
-                Class<?> cmdEnc = Class.forName("com.mojang.renderpearl.api.commands.CommandEncoder");
-                Class<?> gpuTex = Class.forName("com.mojang.renderpearl.api.textures.GpuTexture");
-                Class<?> vector4fc = Class.forName("org.joml.Vector4fc");
-                Object color = mainRT.getClass().getMethod("getColorTexture").invoke(mainRT);
-                Object depth = mainRT.getClass().getMethod("getDepthTexture").invoke(mainRT);
-                cmdEnc.getMethod("clearColorAndDepthTextures", gpuTex, vector4fc, gpuTex, double.class)
-                        .invoke(enc, color, magenta, depth, 1.0d);
+                clearRT(enc, mainRT, magenta, 1.0d);
                 clearImageCalls++;
                 if (clearImageCalls == 1) log("CLEAR_IMG call#1 ok on " + mainRT.getClass().getName()
                         + "@" + Integer.toHexString(System.identityHashCode(mainRT))
-                        + " tex@" + Integer.toHexString(System.identityHashCode(color)));
+                        + " tex@" + Integer.toHexString(System.identityHashCode(call(mainRT, "getColorTexture"))));
             } else if (mode == 2) {
                 Class<?> rpl = Class.forName("net.minecraft.client.renderer.RenderPassLayouts");
                 Object layout = rpl.getField("COLOR_DEPTH").get(null);
-                Object colorView = mainRT.getClass().getMethod("getColorTextureView").invoke(mainRT);
-                Object depthView = mainRT.getClass().getMethod("getDepthTextureView").invoke(mainRT);
+                Object colorView = call(mainRT, "getColorTextureView");
+                Object depthView = call(mainRT, "getDepthTextureView");
                 java.util.Optional<?> optColor = java.util.Optional.of(magenta);
                 java.util.OptionalDouble optDepth = java.util.OptionalDouble.of(0.0d);
                 java.util.function.Supplier<String> label = () -> "loopfix_clear";
@@ -323,27 +370,82 @@ public final class Diag {
         }
     }
 
-    // ---- mainRT pixel readback ----
+    // ---- phase 3: fresh test RT as blit source ----
 
-    public static void sample(Object mc, String tag) {
+    public static void ensureTestRT(Object mc) {
+        if (testRT != null) return;
         try {
             Object gr = field(mc, "gameRenderer");
             Object mainRT = call(gr, "mainRenderTarget");
-            if (mainRT == null) {
-                log("SAMPLE " + tag + " no mainRT");
+            int w = ((Number) field(mainRT, "width")).intValue();
+            int h = ((Number) field(mainRT, "height")).intValue();
+            Object rt = Class.forName("com.mojang.blaze3d.pipeline.MainTarget")
+                    .getConstructor(int.class, int.class).newInstance(w, h);
+            testRT = rt;
+            testColor = call(rt, "getColorTexture");
+            testDepth = call(rt, "getDepthTexture");
+            log("TESTRT created " + cls(rt) + "@" + Integer.toHexString(System.identityHashCode(rt))
+                    + " size=" + w + "x" + h + " color@" + Integer.toHexString(System.identityHashCode(testColor))
+                    + " depth@" + Integer.toHexString(System.identityHashCode(testDepth)));
+        } catch (Throwable t) {
+            testRT = null;
+            log("TESTRT create failed: " + t);
+        }
+    }
+
+    public static Object replaceBlitView(Object original) {
+        if (testBlitMode != 1) return original;
+        Object view = testRT == null ? null : call(testRT, "getColorTextureView");
+        if (view == null) {
+            if (testErrors++ < 3) log("BLIT_REPLACE no test view testRT=" + cls(testRT));
+            return original;
+        }
+        blitReplaceCalls++;
+        if (blitReplaceCalls <= 3 || blitReplaceCalls % 30 == 0) {
+            log("BLIT_REPLACE#" + blitReplaceCalls + " orig=" + cls(original)
+                    + " origTex=" + Integer.toHexString(System.identityHashCode(call(original, "texture")))
+                    + " -> test@" + Integer.toHexString(System.identityHashCode(view))
+                    + " testBlitMode=" + testBlitMode);
+        }
+        return view;
+    }
+
+    // ---- mainRT pixel readback ----
+
+    public static void sample(Object mc, String tag) {
+        Object mainRT = null;
+        try {
+            Object gr = field(mc, "gameRenderer");
+            mainRT = call(gr, "mainRenderTarget");
+        } catch (Throwable t) {
+            log("SAMPLE " + tag + " get mainRT failed: " + t);
+            return;
+        }
+        sampleTarget(mainRT, tag);
+    }
+
+    public static void sampleTest(String tag) {
+        sampleTarget(testRT, tag);
+    }
+
+    private static void sampleTarget(Object rt, String tag) {
+        try {
+            if (rt == null) {
+                log("SAMPLE " + tag + " null rt");
                 return;
             }
-            Object tex = call(mainRT, "getColorTexture");
-            Object view = call(mainRT, "getColorTextureView");
-            int rtId = System.identityHashCode(mainRT);
+            Object tex = call(rt, "getColorTexture");
+            Object view = call(rt, "getColorTextureView");
+            int rtId = System.identityHashCode(rt);
             int texId = System.identityHashCode(tex);
             int viewId = System.identityHashCode(view);
             int w = 0, h = 0;
-            try { w = ((Number) field(mainRT, "width")).intValue(); h = ((Number) field(mainRT, "height")).intValue(); } catch (Throwable ignored) {}
-            log("SAMPLE request " + tag + " rt=" + mainRT.getClass().getName() + "@" + Integer.toHexString(rtId)
+            try { w = ((Number) field(rt, "width")).intValue(); h = ((Number) field(rt, "height")).intValue(); } catch (Throwable ignored) {}
+            log("SAMPLE request " + tag + " rt=" + rt.getClass().getName() + "@" + Integer.toHexString(rtId)
                     + " tex=" + cls(tex) + "@" + Integer.toHexString(texId)
                     + " view=" + cls(view) + "@" + Integer.toHexString(viewId)
-                    + " size=" + w + "x" + h + " clearMode=" + clearMode);
+                    + " size=" + w + "x" + h + " clearMode=" + clearMode
+                    + " testBlit=" + testBlitMode + " testClear=" + testClearCalls);
             Class<?> consumer = Class.forName("java.util.function.Consumer");
             InvocationHandler handler = (proxy, method, args) -> {
                 String name = method.getName();
@@ -367,7 +469,7 @@ public final class Diag {
             Class<?> rtClass = Class.forName("com.mojang.blaze3d.pipeline.RenderTarget");
             Class<?> shotClass = Class.forName("net.minecraft.client.Screenshot");
             Method ts = shotClass.getMethod("takeScreenshot", rtClass, int.class, consumer);
-            ts.invoke(null, mainRT, 1, proxy);
+            ts.invoke(null, rt, 1, proxy);
         } catch (Throwable t) {
             log("SAMPLE " + tag + " failed: " + t);
         }
@@ -418,15 +520,19 @@ public final class Diag {
             reconfigureDue = 0L;
             log("EXPERIMENT reconfigure now: " + reconfigureSurface(mc));
         }
-        if (modeImgDue != 0L && now >= modeImgDue) {
-            modeImgDue = 0L;
-            clearMode = 1;
-            log("PHASE clearMode=1 (clearColorAndDepthTextures magenta) now=" + now);
+        if (testOnDue != 0L && now >= testOnDue) {
+            testOnDue = 0L;
+            ensureTestRT(mc);
+            testBlitMode = 1;
+            log("PHASE testBlit=1 ON now=" + now + " testRT=" + cls(testRT)
+                    + " blitReplace=" + blitReplaceCalls);
         }
-        if (modeRpDue != 0L && now >= modeRpDue) {
-            modeRpDue = 0L;
-            clearMode = 2;
-            log("PHASE clearMode=2 (renderpass clear magenta) now=" + now);
+        if (testOffDue != 0L && now >= testOffDue) {
+            testOffDue = 0L;
+            testBlitMode = 0;
+            clearMode = 1;
+            log("PHASE testBlit=0 OFF clearMode=1 (mainRT magenta) now=" + now
+                    + " testClear=" + testClearCalls + " blitRep=" + blitReplaceCalls);
         }
         if (modeOffDue != 0L && now >= modeOffDue) {
             modeOffDue = 0L;
@@ -438,20 +544,22 @@ public final class Diag {
             log("PHASE sample pre now=" + now);
             sample(mc, "pre");
         }
+        if (testSampleDue != 0L && now >= testSampleDue) {
+            testSampleDue = 0L;
+            log("PHASE sample testRT+main now=" + now + " testClear=" + testClearCalls
+                    + " blitRep=" + blitReplaceCalls);
+            sampleTest("testrt");
+            sample(mc, "main_during_test");
+        }
         if (sampleImgDue != 0L && now >= sampleImgDue) {
             sampleImgDue = 0L;
-            log("PHASE sample clearimg now=" + now + " imgCalls=" + clearImageCalls);
-            sample(mc, "clearimg");
-        }
-        if (sampleRpDue != 0L && now >= sampleRpDue) {
-            sampleRpDue = 0L;
-            log("PHASE sample clearrp now=" + now + " rpCalls=" + clearRpCalls);
-            sample(mc, "clearrp");
+            log("PHASE sample main_clear now=" + now + " imgCalls=" + clearImageCalls);
+            sample(mc, "main_clear");
         }
         if (sampleOffDue != 0L && now >= sampleOffDue) {
             sampleOffDue = 0L;
-            log("PHASE sample off now=" + now);
-            sample(mc, "off");
+            log("PHASE sample final now=" + now);
+            sample(mc, "final");
         }
         if (shot1Due != 0L && now >= shot1Due) {
             shot1Due = 0L;
