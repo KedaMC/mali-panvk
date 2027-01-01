@@ -72,5 +72,6 @@ public class MinecraftDiagMixin {
                 + " vkAcq=" + Diag.vkAcquires
                 + " vkPres=" + Diag.vkPresents
                 + " vkCfg=" + Diag.vkConfigures);
+        Diag.log("PIPE " + Diag.pipelineStats());
     }
 }

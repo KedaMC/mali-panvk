@@ -11,6 +11,10 @@
     "SurfaceDiagMixin",
     "VulkanSurfaceDiagMixin",
     "PresentModeDiagMixin",
-    "GameRendererDiagMixin"
+    "GameRendererDiagMixin",
+    "LevelRendererDiagMixin",
+    "FrameGraphDiagMixin",
+    "PassInspectorDiagMixin",
+    "GuiRendererDiagMixin"
   ]
 }

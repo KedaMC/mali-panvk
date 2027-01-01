@@ -14,6 +14,7 @@ public class GameRendererDiagMixin {
 
     @Inject(method = "render()V", at = @At("HEAD"))
     private void loopfix$diagRenderHead(CallbackInfo ci) {
+        Diag.grRenderHead++;
         diag$frames++;
         if (!Diag.isAfterClose()) return;
         if (diag$frames - diag$lastLog < 20 || diag$logged >= 12) return;
@@ -23,7 +24,7 @@ public class GameRendererDiagMixin {
         Object shouldRenderLevel = state == null ? null : Diag.field(state, "shouldRenderLevel");
         Object applied = Diag.field(this, "appliedPostEffects");
         Object failed = Diag.field(this, "failedPostEffects");
-        Object requested = Diag.field(state, "requestedPostEffects");
+        Object requested = state == null ? null : Diag.field(state, "requestedPostEffects");
         Object screen = null;
         Object mc = Diag.field(this, "minecraft");
         if (mc != null) {
@@ -36,12 +37,25 @@ public class GameRendererDiagMixin {
                 + " applied=" + applied
                 + " failed=" + failed
                 + " screen=" + Diag.cls(screen));
+        Diag.log("PIPE " + Diag.pipelineStats());
     }
 
     @Inject(method = "render()V", at = @At("TAIL"))
     private void loopfix$diagRenderTail(CallbackInfo ci) {
-        if (Diag.clearActive()) {
-            Diag.magentaClear(this);
+        Diag.grRenderTail++;
+        if (Diag.isAfterClose()) {
+            Diag.applyClear(this);
         }
+    }
+
+    @Inject(method = "renderLevel()V", at = @At("HEAD"))
+    private void loopfix$diagLevelHead(CallbackInfo ci) {
+        Diag.grLevelHead++;
+        if (Diag.grLevelHead == 1) Diag.log("gr.renderLevel HEAD");
+    }
+
+    @Inject(method = "renderLevel()V", at = @At("TAIL"))
+    private void loopfix$diagLevelTail(CallbackInfo ci) {
+        Diag.grLevelTail++;
     }
 }
