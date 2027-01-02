@@ -6,6 +6,9 @@ on:
     branches:
       - "diag/*"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -55,3 +58,15 @@ jobs:
             build-android/libvulkan_panfrost.so
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish the library to the diag-bin branch
+        if: github.ref == 'refs/heads/diag/job-faults'
+        run: |
+          OUT=$(mktemp -d)
+          cp build-android/libvulkan_panfrost.so "$OUT/"
+          cd "$OUT"
+          git init -q -b diag-bin
+          git add libvulkan_panfrost.so
+          git -c user.name=Keda -c user.email=blueboy12ye@gmail.com \
+            commit -qm "diag: library built from ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" diag-bin
