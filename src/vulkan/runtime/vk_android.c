@@ -41,6 +41,7 @@
 #include "util/libsync.h"
 #include "util/log.h"
 #include "util/os_file.h"
+#include "util/u_atomic.h"
 #include "util/u_gralloc/u_gralloc.h"
 #include "util/u_xclipse_log.h"
 
@@ -553,6 +554,14 @@ vk_common_GetSwapchainGrallocUsageANDROID(VkDevice device, VkFormat format,
 }
 
 
+/* Diagnostics: the first 40 calls, then every 60th. */
+static bool
+pvkdiag_sample(unsigned *count)
+{
+   const unsigned n = p_atomic_inc_return(count);
+   return n <= 40 || n % 60 == 0;
+}
+
 VKAPI_ATTR VkResult VKAPI_CALL
 vk_common_AcquireImageANDROID(VkDevice _device,
                               VkImage image,
@@ -560,6 +569,12 @@ vk_common_AcquireImageANDROID(VkDevice _device,
                               VkSemaphore semaphore,
                               VkFence fence)
 {
+   static unsigned acquires;
+   if (pvkdiag_sample(&acquires)) {
+      fprintf(stderr, "PVKDIAG acquire %u image 0x%llx fence %d\n", acquires,
+              (unsigned long long)(uintptr_t)image, nativeFenceFd);
+      fflush(stderr);
+   }
    VK_FROM_HANDLE(vk_device, device, _device);
    VkResult result = VK_SUCCESS;
 
@@ -708,8 +723,15 @@ vk_common_QueueSignalReleaseImageANDROID(VkQueue _queue,
       .handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
       .semaphore = queue->anb_semaphore,
    };
-   return device->dispatch_table.GetSemaphoreFdKHR(vk_device_to_handle(device),
-                                                   &get_fd, pNativeFenceFd);
+   result = device->dispatch_table.GetSemaphoreFdKHR(vk_device_to_handle(device),
+                                                     &get_fd, pNativeFenceFd);
+   static unsigned presents;
+   if (pvkdiag_sample(&presents)) {
+      fprintf(stderr, "PVKDIAG present %u image 0x%llx fence %d result %d\n", presents,
+              (unsigned long long)(uintptr_t)image, *pNativeFenceFd, result);
+      fflush(stderr);
+   }
+   return result;
 }
 
 #if ANDROID_API_LEVEL >= 26

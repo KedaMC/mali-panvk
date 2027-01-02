@@ -1954,6 +1954,9 @@ kbase_event_thread(void *arg)
             } else {
                mesa_loge("kbase: atom %u finished with event code %u, not DONE", an,
                          ev[i].event_code);
+               fprintf(stderr, "PVKDIAG atom %u failed, event code 0x%x\n", an,
+                       ev[i].event_code);
+               fflush(stderr);
                sub->ok = false;
             }
          }

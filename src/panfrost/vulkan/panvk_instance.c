@@ -66,6 +66,9 @@ panvk_debug_init_once(void)
 {
    panvk_debug =
       parse_debug_string(os_get_option("PANVK_DEBUG"), panvk_debug_options);
+   fprintf(stderr, "PVKDIAG build active, PANVK_DEBUG=0x%llx\n",
+           (unsigned long long)panvk_debug);
+   fflush(stderr);
 }
 
 static void

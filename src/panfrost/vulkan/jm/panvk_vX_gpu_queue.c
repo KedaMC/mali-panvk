@@ -78,15 +78,22 @@ panvk_kbase_report_faults(struct panvk_device *dev, struct panvk_cmd_buffer *con
                           unsigned nr_cmdbufs)
 {
    pan_kmod_flush_bo_map_syncs(dev->kmod.dev);
+   static unsigned printed;
    unsigned b = 0;
    for (uint32_t j = 0; j < nr_cmdbufs; ++j) {
       list_for_each_entry(struct panvk_batch, batch, &cmdbufs[j]->batches, node) {
          unsigned k = 0;
          util_dynarray_foreach(&batch->jobs, void *, job) {
             const uint32_t *w = *job;
-            mesa_loge("panvk: batch %u job %u: status 0x%x type %u index %u deps %u,%u "
-                      "fault 0x%" PRIx64, b, k, w[0], (w[4] >> 1) & 0x7f, w[4] >> 16,
-                      w[5] & 0xffff, w[5] >> 16, (uint64_t)w[2] | ((uint64_t)w[3] << 32));
+            /* Status 1 is DONE. Print only the others, and not forever. */
+            if (w[0] != 1 && printed < 300) {
+               printed++;
+               fprintf(stderr,
+                       "PVKDIAG batch %u job %u: status 0x%x type %u index %u deps %u,%u "
+                       "fault 0x%" PRIx64 "\n",
+                       b, k, w[0], (w[4] >> 1) & 0x7f, w[4] >> 16, w[5] & 0xffff,
+                       w[5] >> 16, (uint64_t)w[2] | ((uint64_t)w[3] << 32));
+            }
             k++;
          }
          b++;
@@ -113,6 +120,14 @@ panvk_kbase_submit_done(void *data, bool ok)
 {
    struct panvk_kbase_done *d = data;
    struct panvk_device *dev = to_panvk_device(d->queue->vk.base.device);
+
+   static unsigned done_count, failed_count;
+   done_count++;
+   failed_count += !ok;
+   if (done_count % 200 == 0 || (!ok && failed_count <= 20)) {
+      fprintf(stderr, "PVKDIAG submits done %u, failed %u\n", done_count, failed_count);
+      fflush(stderr);
+   }
 
    if (!ok) {
       mesa_loge("panvk: the kbase submission did not complete");
@@ -207,6 +222,7 @@ panvk_queue_submit_kbase_chain(struct panvk_gpu_queue *queue, struct vk_queue_su
             if (!pan_kmod_kbase_submit_async(dev->kmod.dev, atoms, nr_atoms, NULL, NULL,
                                              NULL)) {
                mesa_loge("panvk: the kbase submission was refused");
+               fprintf(stderr, "PVKDIAG submission refused by the kernel\n");
                p_atomic_set(&queue->kbase_failed, 1);
             }
             nr_atoms = 0;
@@ -288,6 +304,7 @@ panvk_queue_submit_kbase_chain(struct panvk_gpu_queue *queue, struct vk_queue_su
        * anyway so nothing waits forever on work that was never sent. The queue is lost. */
       pan_kmod_kbase_wait_seq(dev->kmod.dev, 0);
       p_atomic_set(&queue->kbase_failed, 1);
+      fprintf(stderr, "PVKDIAG submission refused by the kernel\n");
       panvk_kbase_submit_done(d, false);
       if (refresh)
          panvk_per_arch(bc_emu_refresh_end)(dev, refresh, NULL, 0);
